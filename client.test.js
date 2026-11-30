@@ -83,6 +83,18 @@ test('Gemini panel includes Antigravity Claude and GPT quota windows', async () 
   assert.ok(panelNodes.some(node => node.props?.className === 'ur-quota-ring-pct' && node.children.includes('55%')))
 })
 
+test('Claude uses the shared Claude and GPT pool, not Gemini quota', async () => {
+  const render = await providerRing({ open: true })
+  const tree = render({ label: 'Claude', provider: { windows: [
+    { name: 'Gemini · 5 hours', remaining: 80 },
+    { name: 'Claude & GPT · 5 hours', remaining: 35 },
+    { name: 'Claude & GPT · 7 days', remaining: 10 },
+  ] }, onRefresh() {} })
+  assert.equal(dockPct(tree), '35%')
+  assert.match(textOf(panelOf(tree)), /Claude & GPT 共用 额度/)
+  assert.doesNotMatch(textOf(panelOf(tree)), /80%/)
+})
+
 test('an unavailable account does not display a stale percentage', async () => {
   const render = await providerRing({ open: true })
   const tree = render({ label: 'Codex', provider: { status: 'unavailable', windows: [] }, requestState: 'ready', onRefresh() {} })
@@ -163,10 +175,17 @@ test('RPC errors keep the last value marked as failed, and unavailable replaces 
   await flush()
   pending[2].resolve({ ok: true, value: { codex: { status: 'unavailable', windows: [] } } })
   await flush()
-  ring = app.render().children[0][0].props
-  assert.equal(ring.requestState, 'ready')
-  assert.equal(ring.provider.status, 'unavailable')
-  assert.equal(ring.provider.windows.length, 0)
+  assert.equal(app.render().children[0].length, 0)
+  app.render().children[1].props.onRefresh()
+  await flush()
+  pending[3].resolve({ ok: true, value: { codex: { windows: [{ name: '5 hours', remaining: 0 }] }, antigravity: { windows: [{ name: 'Gemini · 5 hours', remaining: 75 }, { name: 'Claude & GPT · 5 hours', remaining: 0 }] } } })
+  await flush()
+  assert.deepEqual(Array.from(app.render().children[0], entry => entry.props.label), ['Codex', 'Gemini', 'Claude'])
+  app.render().children[1].props.onRefresh()
+  await flush()
+  pending[4].resolve({ ok: true, value: { antigravity: { windows: [{ name: 'Claude & GPT · 5 hours', remaining: 30 }] } } })
+  await flush()
+  assert.deepEqual(Array.from(app.render().children[0], entry => entry.props.label), ['Claude'])
   app.cleanup()
 })
 
@@ -180,7 +199,7 @@ test('an aborted obsolete request cannot overwrite the latest snapshot', async (
   await flush()
   pending[0]({ ok: true, value: { codex: { status: 'available', windows: [{ name: '5 hours', remaining: 99 }] } } })
   await flush()
-  assert.equal(app.render().children[0][0].props.provider.status, 'unavailable')
+  assert.equal(app.render().children[0].length, 0)
   app.cleanup()
 })
 

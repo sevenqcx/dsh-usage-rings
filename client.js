@@ -23,6 +23,7 @@ window.__ModuleLoader__.load({
     const PROVIDERS = [
       { key: 'codex', label: 'Codex' },
       { key: 'antigravity', label: 'Gemini' },
+      { key: 'antigravity', label: 'Claude' },
     ];
 
     const CSS = `[data-composer-dock]:has(.ur-context-anchor) > span[style*="--dsh-context"]{display:none!important}
@@ -517,7 +518,7 @@ body[data-ds-dark-theme] .ur-oq-switch-idx{box-shadow:0 1px 1px rgba(0,0,0,.24),
       const buttonRef = React.useRef(null);
       const anchorName = `--ur-quota-${React.useId().replaceAll(':', '')}`;
       const position = usePanelPosition(rootRef, 300, open);
-      const windows = usableWindows(provider).filter((win) => label !== 'Codex' || win.name !== 'Image generation');
+      const windows = usableWindows(provider).filter((win) => label === 'Claude' ? win.name.startsWith('Claude & GPT ·') : label !== 'Codex' || win.name !== 'Image generation');
       const primaryWindows = label === 'Gemini' ? windows.filter((win) => win.name.startsWith('Gemini ·')) : windows;
       const fallbackWindows = label === 'Gemini' ? windows.filter((win) => win.name.startsWith('Gemini 4 Argon ·')) : [];
       const fiveHour = primaryWindows.find((win) => win.name === '5 hours' || win.name.endsWith(' · 5 hours'));
@@ -543,7 +544,7 @@ body[data-ds-dark-theme] .ur-oq-switch-idx{box-shadow:0 1px 1px rgba(0,0,0,.24),
             { name: 'Gemini 4 Argon', items: windows.filter((win) => win.name.startsWith('Gemini 4 Argon ·')) },
             { name: 'Claude & GPT', items: windows.filter((win) => win.name.startsWith('Claude & GPT ·')) },
           ].filter((group) => group.items.length)
-        : [{ name: 'Codex', items: windows }];
+        : [{ name: label === 'Claude' ? 'Claude & GPT' : 'Codex', items: windows }];
       const footText = [
         requestState === 'loading' ? '正在读取额度' : '',
         requestState === 'error' ? '刷新失败' : '',
@@ -603,7 +604,7 @@ body[data-ds-dark-theme] .ur-oq-switch-idx{box-shadow:0 1px 1px rgba(0,0,0,.24),
                 h(
                   'div',
                   { className: 'ur-head' },
-                  h('span', { className: 'ur-head-title' }, `${label} 额度`),
+                  h('span', { className: 'ur-head-title' }, `${label === 'Claude' ? 'Claude & GPT 共用' : label} 额度`),
                   h('span', { className: 'ur-head-meta' }, `${provider?.account ? `${provider.account} · ` : ''}读取于 ${formatReset(provider?.readAt) || '未知'}`),
                 ),
                 h('div', { className: 'ur-metric' },
@@ -1482,13 +1483,16 @@ body[data-ds-dark-theme] .ur-oq-switch-idx{box-shadow:0 1px 1px rgba(0,0,0,.24),
         ...entry,
         provider: snapshot?.[entry.key],
         windows: usableWindows(snapshot?.[entry.key]),
-      }));
+      })).filter((entry) => !snapshot || entry.windows.some((win) =>
+        entry.label === 'Codex' ? win.name !== 'Image generation'
+          : entry.label === 'Claude' ? win.name.startsWith('Claude & GPT ·')
+            : win.name.startsWith('Gemini ·') || win.name.startsWith('Gemini 4 Argon ·')));
 
       return h(
         'div',
         { className: 'ur-row' },
         shown.map((entry) =>
-          h(ProviderRing, { key: entry.key, label: entry.label, provider: entry.provider, onRefresh: load, rpc, requestState }),
+          h(ProviderRing, { key: entry.label, label: entry.label, provider: entry.provider, onRefresh: load, rpc, requestState }),
         ),
         h(OtherQuotas, { records: Array.isArray(snapshot?.others) ? [
           ...snapshot.others,
